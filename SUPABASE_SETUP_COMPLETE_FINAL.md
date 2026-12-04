@@ -16,7 +16,7 @@
 
 ### ✅ Admin User
 - **Email:** `admin@lordsgym.local`
-- **Password:** `Adminnk34l562!123`
+- **Password:** `<ADMIN_PASSWORD: stored in the team password manager, never in the repo>`
 - **Metadata:** `{"role": "admin"}`
 - **Status:** Created and auto-confirmed
 

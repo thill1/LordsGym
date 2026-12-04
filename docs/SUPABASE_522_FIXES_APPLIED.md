@@ -20,7 +20,7 @@ npm run fix:supabase-auth-urls
 |-------|----------|
 | **Direct Supabase** | Try first; required for RLS |
 | **Proxy** (`/api/auth-login`) | On network error, Cloudflare edge calls Supabase (different path) |
-| **Production fallback** | When both fail, known admin (`lordsgymoutreach@gmail.com` + `Admin2026!`) gets access (CRUD may fail) |
+| **Production fallback** | When both fail, known admin (`lordsgymoutreach@gmail.com` + `<ADMIN_PASSWORD: stored in the team password manager, never in the repo>`) gets access (CRUD may fail) |
 | **Login timeout** | Reduced to 15s so proxy gets a chance sooner |
 
 ---
@@ -44,4 +44,4 @@ npm run fix:supabase-auth-urls
 ## 4. Correct Credentials
 
 - **Email:** lordsgymoutreach@gmail.com (not lords**jima**outreach)
-- **Password:** Admin2026!
+- **Password:** <ADMIN_PASSWORD: stored in the team password manager, never in the repo>

@@ -5,7 +5,7 @@
 | Field | Correct value | Common mistakes |
 |-------|---------------|-----------------|
 | **Email** | `lordsgymoutreach@gmail.com` | `lordsjimaoutreach` (typo – "jima" vs "gym") |
-| **Password** | `Admin2026!` | `admin 2026!` (lowercase, space); `admin2026!` (no capital A) |
+| **Password** | `<ADMIN_PASSWORD: stored in the team password manager, never in the repo>` | Typos in case or spacing are the usual cause; reset with `set-admin-password` (below) |
 
 ## Login flow
 
@@ -13,7 +13,7 @@
    Auth uses Supabase. The password must match what’s in Supabase for `lordsgymoutreach@gmail.com`.
 
 2. **Supabase not configured**:  
-   Only works in **local dev** (`npm run dev`). Accepted passwords: `dev`, `admin123`, `Admin2026!`.  
+   Only works in **local dev** (`npm run dev`). Accepted password: `dev`.  
    In **production**, this path is disabled. You must configure Supabase.
 
 ## Fixes (in order)
@@ -24,7 +24,7 @@
 npm run set-admin-password
 ```
 
-Needs `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`. This sets the password to `Admin2026!` for `lordsgymoutreach@gmail.com`.
+Needs `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`. This sets the password to `<ADMIN_PASSWORD: stored in the team password manager, never in the repo>` for `lordsgymoutreach@gmail.com`.
 
 ### 2. Ensure production build has Supabase keys
 
@@ -43,12 +43,12 @@ On the login page, when Supabase is not configured, you’ll see **“Admin logi
 
 1. Paste your Supabase anon key (from [Supabase → Settings → API](https://supabase.com/dashboard/project/mrptukahxloqpdqiaxkb/settings/api))
 2. Click “Save anon key & retry”
-3. Sign in with `lordsgymoutreach@gmail.com` and `Admin2026!`
+3. Sign in with `lordsgymoutreach@gmail.com` and `<ADMIN_PASSWORD: stored in the team password manager, never in the repo>`
 
 ### 4. Verify login from CLI
 
 ```bash
-node --env-file=.env.local scripts/diagnose-admin-login.js "Admin2026!"
+node --env-file=.env.local scripts/diagnose-admin-login.js "<ADMIN_PASSWORD: stored in the team password manager, never in the repo>"
 ```
 
 If this works but the site doesn’t, the production build likely lacks the anon key.
@@ -58,7 +58,7 @@ If this works but the site doesn’t, the production build likely lacks the anon
 | Change | Effect |
 |--------|--------|
 | Removing `VITE_SUPABASE_ANON_KEY` from GitHub Secrets | Production build cannot talk to Supabase → login fails |
-| Running `create-admin` instead of `set-admin-password` | Random password instead of `Admin2026!` |
+| Running `create-admin` instead of `set-admin-password` | Random password instead of `<ADMIN_PASSWORD: stored in the team password manager, never in the repo>` |
 | Typo in email (`lordsjimaoutreach`) | No matching user in Supabase |
 | Wrong password format | Supabase rejects |
 | Wrong anon key (e.g. sb_publishable_ instead of JWT) | "Failed to fetch" on production login |

@@ -4,7 +4,7 @@ When Supabase is unreachable (522, Failed to fetch, timeout), use these steps in
 
 ## Credentials
 - Email: lordsgymoutreach@gmail.com (not lordsjimaoutreach)
-- Password: Admin2026!
+- Password: <ADMIN_PASSWORD: stored in the team password manager, never in the repo>
 
 ## Step 1: Paste Config Before Login
 1. Open admin login page

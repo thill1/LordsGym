@@ -7,7 +7,11 @@ import { chromium } from 'playwright';
 
 const BASE_URL = process.env.BASE_URL || 'https://lordsgymoutreach.com';
 const EMAIL = 'lordsgymoutreach@gmail.com';
-const PASSWORD = 'Admin2026!';
+const PASSWORD = process.env.ADMIN_PASSWORD;
+if (!PASSWORD) {
+  console.error('ADMIN_PASSWORD env var is required (team password manager; never commit it).');
+  process.exit(1);
+}
 
 async function main() {
   const browser = await chromium.launch({ headless: true });

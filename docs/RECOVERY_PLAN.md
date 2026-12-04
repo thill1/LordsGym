@@ -65,7 +65,7 @@ Your `.env.local` has valid Supabase credentials. Use the **config override** on
 4. Click **Save & retry**
 5. Sign in with:
    - **Email:** `lordsgymoutreach@gmail.com` (not lordsjimaoutreach)
-   - **Password:** `Admin2026!`
+   - **Password:** `<ADMIN_PASSWORD: stored in the team password manager, never in the repo>`
 
 **If Supabase times out:** The app has a **production fallback** for this admin. After ~4–15 seconds, you get access with a warning banner. CRUD (products, calendar) may not work until Supabase is reachable, but you can at least access the admin UI.
 
