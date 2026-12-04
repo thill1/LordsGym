@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Set admin user password to Admin2026! for lordsgymoutreach@gmail.com
+ * Set admin user password to the ADMIN_PASSWORD env var for lordsgymoutreach@gmail.com
  * Requires: SUPABASE_SERVICE_ROLE_KEY in .env.local
  * Run: node scripts/set-admin-password.js
  */
@@ -32,12 +32,16 @@ const env = { ...process.env, ...loadEnv() };
 const SUPABASE_URL = env.VITE_SUPABASE_URL || env.SUPABASE_URL || 'https://ktzvzossoyyfvexkgagm.supabase.co';
 const SERVICE_ROLE_KEY = env.SUPABASE_SERVICE_ROLE_KEY;
 const ADMIN_EMAIL = 'lordsgymoutreach@gmail.com';
-const ADMIN_PASSWORD = 'Admin2026!';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+if (!ADMIN_PASSWORD) {
+  console.error('ADMIN_PASSWORD env var is required (get it from the team password manager; do not commit it).');
+  process.exit(1);
+}
 
 async function main() {
   console.log('🔐 Set admin password via Supabase Auth API\n');
   console.log('   Email:', ADMIN_EMAIL);
-  console.log('   Password: Admin2026!\n');
+  console.log('   Password: (from ADMIN_PASSWORD)\n');
 
   if (!SERVICE_ROLE_KEY) {
     console.error('❌ SUPABASE_SERVICE_ROLE_KEY is required.');
@@ -108,7 +112,7 @@ async function main() {
 
   console.log('\n   Login at: https://lordsgymoutreach.com/#/admin');
   console.log('   Email:', ADMIN_EMAIL);
-  console.log('   Password: Admin2026!\n');
+  console.log('   Password: (from ADMIN_PASSWORD)\n');
 }
 
 main().catch((e) => {

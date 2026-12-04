@@ -121,7 +121,7 @@ See **docs/ADMIN_LOGIN_WORKAROUNDS.md** for step-by-step action plan.
 ## Correct Credentials
 
 - **Email:** `lordsgymoutreach@gmail.com` (not lords**jima**outreach)
-- **Password:** `Admin2026!`
+- **Password:** `<ADMIN_PASSWORD: stored in the team password manager, never in the repo>`
 
 ---
 

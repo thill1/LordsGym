@@ -7,7 +7,11 @@ import { chromium } from 'playwright';
 
 const ADMIN_URL = 'https://lordsgymoutreach.com/#/admin';
 const EMAIL = 'lordsgymoutreach@gmail.com';
-const PASSWORD = 'Admin2026!';
+const PASSWORD = process.env.ADMIN_PASSWORD;
+if (!PASSWORD) {
+  console.error('ADMIN_PASSWORD env var is required (team password manager; never commit it).');
+  process.exit(1);
+}
 const TIMEOUT_MS = 25000;
 
 async function main() {

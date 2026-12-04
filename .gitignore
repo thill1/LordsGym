@@ -98,3 +98,13 @@ backup/
 scripts/calendar-backup/
 .vercel
 .env.local
+
+# Never commit environment files or backups of them (leak remediation, Dec 2026)
+.env
+.env.*
+!.env.example
+!env.example
+*.env.local*
+.env.local.*
+**/exports/.env*
+*.env.backup

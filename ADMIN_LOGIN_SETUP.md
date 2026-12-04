@@ -7,7 +7,7 @@ The admin uses **Supabase Auth** when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANO
 ## Set admin password (recommended)
 
 **Email:** lordsgymoutreach@gmail.com  
-**Password:** Admin2026!
+**Password:** <ADMIN_PASSWORD: stored in the team password manager, never in the repo>
 
 1. Add to `.env.local`:
    ```

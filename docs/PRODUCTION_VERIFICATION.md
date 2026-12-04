@@ -10,7 +10,7 @@ Use this checklist to verify admin login and product CRUD work in production.
 
 2. **Admin credentials** (set via `npm run set-admin-password`):
    - Email: `lordsgymoutreach@gmail.com`
-   - Password: `Admin2026!`
+   - Password: `<ADMIN_PASSWORD: stored in the team password manager, never in the repo>`
 
 ## 1. Set admin password (one-time)
 
@@ -33,7 +33,7 @@ Push to `main` branch. Cloudflare Pages will build and deploy. The build bakes `
    - This stores the key in the browser for this session
 3. Sign in with:
    - Email: `lordsgymoutreach@gmail.com`
-   - Password: `Admin2026!`
+   - Password: `<ADMIN_PASSWORD: stored in the team password manager, never in the repo>`
 
 ## 4. Product CRUD verification
 
@@ -53,13 +53,13 @@ Product changes persist to Supabase. RLS requires an authenticated session (from
 node --env-file=.env.local scripts/run-e2e-with-env.mjs e2e/admin-product-delete-persistence.spec.ts
 ```
 
-Uses `lordsgymoutreach@gmail.com` and `Admin2026!` by default. Requires `PLAYWRIGHT_BASE_URL` for local testing (e.g. `http://localhost:4173`).
+Uses `lordsgymoutreach@gmail.com` and `<ADMIN_PASSWORD: stored in the team password manager, never in the repo>` by default. Requires `PLAYWRIGHT_BASE_URL` for local testing (e.g. `http://localhost:4173`).
 
 ## Troubleshooting
 
 | Issue | Fix |
 |-------|-----|
 | "Admin login not configured" | Add `VITE_SUPABASE_ANON_KEY` to GitHub Secrets and redeploy, or paste anon key in the login form |
-| "Invalid email or password" | Run `npm run set-admin-password` to reset password to Admin2026! |
+| "Invalid email or password" | Run `npm run set-admin-password` to reset password to <ADMIN_PASSWORD: stored in the team password manager, never in the repo> |
 | Product save fails | Ensure you're logged in (Supabase auth session required for RLS) |
 | Products not loading | Check Supabase URL and anon key; verify products table exists and has correct schema |

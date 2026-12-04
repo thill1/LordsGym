@@ -127,7 +127,11 @@ async function createAdminUser() {
   console.log('👤 Creating Admin User...');
   
   const email = `lordsgymoutreach@gmail.com`;
-  const password = `Admin2026!`;
+  const password = process.env.ADMIN_PASSWORD;
+  if (!password) {
+    console.error('ADMIN_PASSWORD env var is required (team password manager; never commit it).');
+    return { success: false, error: 'ADMIN_PASSWORD not set' };
+  }
   
   try {
     const { data, error } = await supabase.auth.admin.createUser({
