@@ -59,33 +59,31 @@ In the repo: **Settings** → **Secrets and variables** → **Actions** → **Ne
 
 | Secret | Description | Where to get it |
 |--------|-------------|-----------------|
-| `VITE_SUPABASE_URL` | Supabase project URL | Supabase Dashboard → Settings → API |
-| `SUPABASE_SERVICE_ROLE_KEY` | Service role key (secret) | Supabase Dashboard → Settings → API |
+| `VITE_SUPABASE_URL` | Production Supabase project URL | `https://ktzvzossoyyfvexkgagm.supabase.co` (project `ktzvzossoyyfvexkgagm`) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Service role key (secret) for that same project | [Project Settings → API Keys](https://supabase.com/dashboard/project/ktzvzossoyyfvexkgagm/settings/api-keys) — copy **service_role** / secret, not the anon or publishable key |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID | R2 or Pages overview (you may already have this for deploy) |
 | `R2_BACKUP_BUCKET` | R2 bucket name | e.g. `lords-gym-backups` |
 | `R2_ACCESS_KEY_ID` | R2 API token Access Key ID | From step 2 |
 | `R2_SECRET_ACCESS_KEY` | R2 API token Secret Access Key | From step 2 |
 
-`VITE_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` must point to the project you want to back up (usually production).
+`VITE_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` must point at **production**, which is project `ktzvzossoyyfvexkgagm` (`https://ktzvzossoyyfvexkgagm.supabase.co`). That is the host returned by https://lordsgymoutreach.com/api/public-supabase-config and baked into the live site. Some older docs still mention `mrptukahxloqpdqiaxkb`; that is the pre-cutover project, not the live one.
 
 ## 4. Run the workflow
 
 - **Automatic:** Runs daily at 07:00 UTC.
 - **Manual:** **Actions** → **Daily backup (Supabase → R2)** → **Run workflow**. Optionally check **Skip uploading to R2** to only run exports (e.g. to test without R2).
 
-## 5. Retention and lifecycle (optional)
+## 5. Retention and lifecycle
 
-R2 does not auto-delete objects. To avoid unbounded growth:
-
-- In **R2** → your bucket → **Settings** → **Lifecycle rules**, add a rule to expire or delete objects under `backups/` after e.g. 30 or 90 days.
-- Or periodically delete old prefixes (e.g. `backups/202501*`) manually or via a script.
+The `lords-gym-backups` bucket is private (no r2.dev or custom domain). A lifecycle rule expires objects under `backups/` after **90 days**. To change retention, use **R2** → the bucket → **Settings** → **Lifecycle rules**.
 
 ## Troubleshooting
 
 | Issue | Check |
 |-------|--------|
-| Workflow fails: "Supabase secrets required" | Ensure `VITE_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set and valid. |
-| Workflow fails: "R2 backup requires..." | Add all four R2-related secrets; re-run. |
+| Workflow fails: "Supabase secrets required" / `Missing GitHub Actions secret: VITE_SUPABASE_URL` | Add `VITE_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in **Settings → Secrets and variables → Actions**. |
+| Workflow fails: "R2 backup requires..." / `Missing GitHub Actions secret: R2_*` | `CLOUDFLARE_ACCOUNT_ID` alone is not enough. Also add `R2_BACKUP_BUCKET` (use `lords-gym-backups`), `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` in **Settings → Secrets and variables → Actions**. |
+| Calendar export or preflight: `Invalid API key` | The stored `SUPABASE_SERVICE_ROLE_KEY` is rejected (often after a key rotation), or it belongs to the wrong project. Get a new key from the **production** project: [API Keys](https://supabase.com/dashboard/project/ktzvzossoyyfvexkgagm/settings/api-keys). Copy **service_role** / secret, not the anon or publishable key. Do not use keys from `mrptukahxloqpdqiaxkb`. |
 | Upload fails: 403 / Access Denied | Token must have **Object Read and Write** and be scoped to the bucket (or account). |
 | Upload fails: endpoint / connection | Confirm `CLOUDFLARE_ACCOUNT_ID` is correct; endpoint is `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`. |
 | Calendar export empty or errors | Service role key must be for the same project as `VITE_SUPABASE_URL`; check Supabase project is not paused. |
