@@ -32,7 +32,7 @@ if (!url || !serviceKey) {
 
 if (serviceKey === process.env.VITE_SUPABASE_ANON_KEY) {
   console.error(
-    'SUPABASE_SERVICE_ROLE_KEY matches VITE_SUPABASE_ANON_KEY — use the service_role key from Supabase → Settings → API'
+    'SUPABASE_SERVICE_ROLE_KEY matches VITE_SUPABASE_ANON_KEY — use the service_role key from https://supabase.com/dashboard/project/ktzvzossoyyfvexkgagm/settings/api-keys'
   );
   process.exit(1);
 }
@@ -42,6 +42,7 @@ const supabase = createClient(url, serviceKey, { auth: { persistSession: false }
 const { error } = await supabase.from('instructors').select('id').limit(1);
 if (error) {
   console.error(`Supabase service role check failed: ${error.message}`);
+  console.error('Use the service_role / secret key from the production project: https://supabase.com/dashboard/project/ktzvzossoyyfvexkgagm/settings/api-keys');
   process.exit(1);
 }
 
