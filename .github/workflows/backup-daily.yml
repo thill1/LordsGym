@@ -1,17 +1,21 @@
-# End-of-day backup: Supabase (schema + calendar data) → Cloudflare R2
-# Schedule: daily at 07:00 UTC (midnight US Pacific)
-# Requires: GitHub secrets (Supabase + R2); see docs/BACKUP_DAILY_CRON.md
+# End-of-day backup: full logical dump of the production Supabase database → Cloudflare R2
+# Schedule: daily at 07:00 UTC (11:00 PM PST / midnight PDT)
+# Production project: ktzvzossoyyfvexkgagm
+# Requires GitHub secrets: SUPABASE_DB_URL, CLOUDFLARE_ACCOUNT_ID, R2_BACKUP_BUCKET,
+# R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY. See docs/BACKUP_DAILY_CRON.md.
+#
+# The dump files contain auth.users (password hashes) and customer data. They are uploaded only
+# to the private R2 bucket; never use upload-artifact for them.
 
 name: Daily backup (Supabase → R2)
 
 on:
   schedule:
-    # 07:00 UTC = midnight US Pacific (end of day)
     - cron: '0 7 * * *'
   workflow_dispatch:
     inputs:
       skip_r2_upload:
-        description: 'Skip uploading to R2 (only run exports)'
+        description: 'Skip uploading to R2 (only dump and verify)'
         required: false
         default: false
         type: boolean
@@ -19,13 +23,19 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: daily-backup
+  cancel-in-progress: false
+
 env:
   NODE_VERSION: '22'
+  SUPABASE_PROJECT_REF: ktzvzossoyyfvexkgagm
 
 jobs:
   backup:
     name: Backup to R2
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -34,121 +44,112 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
 
-      - name: Install dependencies
-        run: npm ci --prefer-offline --no-audit --no-fund
-
-      - name: Require backup secrets
+      - name: Require secrets
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_BACKUP_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          SKIP_R2: ${{ inputs.skip_r2_upload }}
         run: |
           missing=0
-          for name in VITE_SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY; do
-            case "$name" in
-              VITE_SUPABASE_URL) val="${{ secrets.VITE_SUPABASE_URL }}" ;;
-              SUPABASE_SERVICE_ROLE_KEY) val="${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" ;;
-            esac
-            if [ -z "$val" ]; then
-              echo "::error::Missing GitHub Actions secret: $name"
-              missing=1
-            fi
-          done
-          if [ "$missing" -ne 0 ]; then
-            exit 1
+          names="SUPABASE_DB_URL"
+          if [ "$SKIP_R2" != "true" ]; then
+            names="$names CLOUDFLARE_ACCOUNT_ID R2_BACKUP_BUCKET R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY"
           fi
-          echo "Supabase secrets present."
-
-      - name: Require R2 secrets (before export)
-        if: ${{ !inputs.skip_r2_upload }}
-        run: |
-          missing=0
-          for name in CLOUDFLARE_ACCOUNT_ID R2_BACKUP_BUCKET R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
-            case "$name" in
-              CLOUDFLARE_ACCOUNT_ID) val="${{ secrets.CLOUDFLARE_ACCOUNT_ID }}" ;;
-              R2_BACKUP_BUCKET) val="${{ secrets.R2_BACKUP_BUCKET }}" ;;
-              R2_ACCESS_KEY_ID) val="${{ secrets.R2_ACCESS_KEY_ID }}" ;;
-              R2_SECRET_ACCESS_KEY) val="${{ secrets.R2_SECRET_ACCESS_KEY }}" ;;
-            esac
-            if [ -z "$val" ]; then
+          for name in $names; do
+            if [ -z "${!name}" ]; then
               echo "::error::Missing GitHub Actions secret: $name (see docs/BACKUP_DAILY_CRON.md)"
               missing=1
             fi
           done
-          if [ "$missing" -ne 0 ]; then
-            echo "::error::Add the missing secrets in Settings → Secrets and variables → Actions. See docs/BACKUP_DAILY_CRON.md"
-            exit 1
-          fi
-          echo "R2 secrets present."
-
-      - name: Create .env.local for backup scripts
-        run: |
-          echo "VITE_SUPABASE_URL=${{ secrets.VITE_SUPABASE_URL }}" >> .env.local
-          echo "SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" >> .env.local
-
-      - name: Verify Supabase service role key
-        run: node --env-file=.env.local scripts/verify-supabase-service-role.mjs
-
-      - name: Export schema backup
-        run: npm run backup:schema
-
-      - name: Export calendar backup
-        run: node --env-file=.env.local scripts/export-calendar-backup.mjs
+          [ "$missing" -eq 0 ] || exit 1
+          echo "Required secrets present."
 
       - name: Set backup date
-        if: ${{ always() && !cancelled() }}
         id: date
-        run: echo "date=$(date -u +%Y%m%d)" >> $GITHUB_OUTPUT
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
 
-      - name: Configure AWS CLI for Cloudflare R2
-        if: ${{ success() && !inputs.skip_r2_upload }}
+      - name: Export schema from migrations (reference copy)
+        run: node scripts/export-schema-backup.mjs
+
+      - name: Ensure PostgreSQL client matches the server version
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
-          mkdir -p ~/.aws
-          cat >> ~/.aws/config << 'EOF'
-          [default]
-          region = auto
-          EOF
+          server_major=$(psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atc "select current_setting('server_version_num')::int / 10000" 2>/dev/null) \
+            || { echo "::error::Cannot connect with SUPABASE_DB_URL. Use the Session pooler string (port 5432) with the current database password."; exit 1; }
+          client_major=$(pg_dump --version | sed -E 's/^pg_dump \(PostgreSQL\) ([0-9]+).*/\1/')
+          echo "Server major: $server_major; installed pg_dump major: $client_major"
+          if [ "$client_major" -lt "$server_major" ]; then
+            sudo install -d /usr/share/postgresql-common/pgdg
+            sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+            . /etc/os-release
+            echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq "postgresql-client-${server_major}"
+            echo "/usr/lib/postgresql/${server_major}/bin" >> "$GITHUB_PATH"
+          fi
 
-      - name: Upload schema backup to R2
-        if: ${{ success() && !inputs.skip_r2_upload }}
+      - name: Dump production database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_DATE: ${{ steps.date.outputs.date }}
+        run: bash scripts/backup-db.sh backup/db
+
+      - name: Upload to R2 and verify
+        if: ${{ !inputs.skip_r2_upload }}
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
           R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          BACKUP_DATE: ${{ steps.date.outputs.date }}
         run: |
-          aws s3 cp backup/ "s3://${{ secrets.R2_BACKUP_BUCKET }}/backups/${{ steps.date.outputs.date }}/schema/" \
-            --endpoint-url "$R2_ENDPOINT" \
-            --recursive \
-            --only-show-errors
-
-      - name: Upload calendar backup to R2
-        if: ${{ success() && !inputs.skip_r2_upload }}
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
-        run: |
-          aws s3 cp scripts/calendar-backup/ "s3://${{ secrets.R2_BACKUP_BUCKET }}/backups/${{ steps.date.outputs.date }}/calendar/" \
-            --endpoint-url "$R2_ENDPOINT" \
-            --recursive \
-            --only-show-errors
+          set -euo pipefail
+          prefix="backups/${BACKUP_DATE}"
+          aws s3 cp backup/ "s3://${R2_BUCKET}/${prefix}/" --endpoint-url "$R2_ENDPOINT" --recursive --only-show-errors
+          # Verify every file arrived with the same size.
+          fail=0
+          while IFS= read -r -d '' f; do
+            key="${prefix}/${f#backup/}"
+            remote=$(aws s3api head-object --bucket "$R2_BUCKET" --key "$key" --endpoint-url "$R2_ENDPOINT" --query ContentLength --output text) || remote=missing
+            local_size=$(wc -c < "$f" | tr -d ' ')
+            if [ "$remote" != "$local_size" ]; then
+              echo "::error::Upload verification failed for ${key}: local=${local_size} remote=${remote}"
+              fail=1
+            fi
+          done < <(find backup -type f -print0)
+          [ "$fail" -eq 0 ] || exit 1
+          echo "Uploaded and verified under ${prefix}/"
 
       - name: Summary
-        if: ${{ always() && !cancelled() }}
+        if: ${{ always() }}
+        env:
+          BACKUP_DATE: ${{ steps.date.outputs.date }}
+          JOB_STATUS: ${{ job.status }}
+          SKIP_R2: ${{ inputs.skip_r2_upload }}
         run: |
-          echo "## Daily backup" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Item | Path |" >> $GITHUB_STEP_SUMMARY
-          echo "|------|------|" >> $GITHUB_STEP_SUMMARY
-          echo "| Date | ${{ steps.date.outputs.date }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Schema | \`backup/\` → R2 \`backups/${{ steps.date.outputs.date }}/schema/\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| Calendar | \`scripts/calendar-backup/\` → R2 \`backups/${{ steps.date.outputs.date }}/calendar/\` |" >> $GITHUB_STEP_SUMMARY
-          if [ "${{ inputs.skip_r2_upload }}" = "true" ]; then
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "R2 upload was skipped (workflow input)." >> $GITHUB_STEP_SUMMARY
-          fi
-          if [ "${{ job.status }}" != "success" ]; then
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "Job concluded with status: ${{ job.status }}. Check earlier steps for missing secrets or export errors." >> $GITHUB_STEP_SUMMARY
-          fi
+          {
+            echo "## Daily backup — ${JOB_STATUS}"
+            echo ""
+            echo "| Item | Location |"
+            echo "|------|----------|"
+            echo "| Project | \`${SUPABASE_PROJECT_REF}\` |"
+            echo "| Date (UTC) | ${BACKUP_DATE} |"
+            echo "| Database dump | \`backup/db/\` → R2 \`backups/${BACKUP_DATE}/db/\` |"
+            echo "| Migrations schema (reference) | \`backup/schema-*.sql\` → R2 \`backups/${BACKUP_DATE}/\` |"
+            if [ "$SKIP_R2" = "true" ]; then
+              echo ""
+              echo "R2 upload was skipped (workflow input)."
+            fi
+            if [ "$JOB_STATUS" != "success" ]; then
+              echo ""
+              echo "**Backup did not complete.** See the failed step above; no partial backup should be trusted."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
