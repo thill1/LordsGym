@@ -74,7 +74,7 @@ jobs:
             fi
           done
           if [ "$missing" -ne 0 ]; then
-            echo "::error::Push R2 secrets with: node scripts/setup-r2-backup.mjs (after adding R2_* to .env.local)"
+            echo "::error::Add the missing secrets in Settings → Secrets and variables → Actions. See docs/BACKUP_DAILY_CRON.md"
             exit 1
           fi
           echo "R2 secrets present."
@@ -94,11 +94,12 @@ jobs:
         run: node --env-file=.env.local scripts/export-calendar-backup.mjs
 
       - name: Set backup date
+        if: ${{ always() && !cancelled() }}
         id: date
         run: echo "date=$(date -u +%Y%m%d)" >> $GITHUB_OUTPUT
 
       - name: Configure AWS CLI for Cloudflare R2
-        if: ${{ !inputs.skip_r2_upload }}
+        if: ${{ success() && !inputs.skip_r2_upload }}
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -110,7 +111,7 @@ jobs:
           EOF
 
       - name: Upload schema backup to R2
-        if: ${{ !inputs.skip_r2_upload }}
+        if: ${{ success() && !inputs.skip_r2_upload }}
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -122,7 +123,7 @@ jobs:
             --only-show-errors
 
       - name: Upload calendar backup to R2
-        if: ${{ !inputs.skip_r2_upload }}
+        if: ${{ success() && !inputs.skip_r2_upload }}
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -134,6 +135,7 @@ jobs:
             --only-show-errors
 
       - name: Summary
+        if: ${{ always() && !cancelled() }}
         run: |
           echo "## Daily backup" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
@@ -145,4 +147,8 @@ jobs:
           if [ "${{ inputs.skip_r2_upload }}" = "true" ]; then
             echo "" >> $GITHUB_STEP_SUMMARY
             echo "R2 upload was skipped (workflow input)." >> $GITHUB_STEP_SUMMARY
+          fi
+          if [ "${{ job.status }}" != "success" ]; then
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "Job concluded with status: ${{ job.status }}. Check earlier steps for missing secrets or export errors." >> $GITHUB_STEP_SUMMARY
           fi

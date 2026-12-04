@@ -73,20 +73,17 @@ In the repo: **Settings** → **Secrets and variables** → **Actions** → **Ne
 - **Automatic:** Runs daily at 07:00 UTC.
 - **Manual:** **Actions** → **Daily backup (Supabase → R2)** → **Run workflow**. Optionally check **Skip uploading to R2** to only run exports (e.g. to test without R2).
 
-## 5. Retention and lifecycle (optional)
+## 5. Retention and lifecycle
 
-R2 does not auto-delete objects. To avoid unbounded growth:
-
-- In **R2** → your bucket → **Settings** → **Lifecycle rules**, add a rule to expire or delete objects under `backups/` after e.g. 30 or 90 days.
-- Or periodically delete old prefixes (e.g. `backups/202501*`) manually or via a script.
+The `lords-gym-backups` bucket is private (no r2.dev or custom domain). A lifecycle rule expires objects under `backups/` after **90 days**. To change retention, use **R2** → the bucket → **Settings** → **Lifecycle rules**.
 
 ## Troubleshooting
 
 | Issue | Check |
 |-------|--------|
-| Workflow fails: "Supabase secrets required" | Ensure `VITE_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set and valid. |
-| Workflow fails: "R2 backup requires..." / `Missing GitHub Actions secret: R2_*` | Repo is missing `R2_BACKUP_BUCKET`, `R2_ACCESS_KEY_ID`, and/or `R2_SECRET_ACCESS_KEY` (deploy secrets `CLOUDFLARE_*` alone are not enough). Add R2 values to `.env.local`, then run `node scripts/setup-r2-backup.mjs` to push them. |
-| Calendar export: `Invalid API key` on every table | Rotate `SUPABASE_SERVICE_ROLE_KEY` in GitHub from Supabase → Settings → API (**service_role**, not anon). Re-run backup. |
+| Workflow fails: "Supabase secrets required" / `Missing GitHub Actions secret: VITE_SUPABASE_URL` | Add `VITE_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in **Settings → Secrets and variables → Actions**. |
+| Workflow fails: "R2 backup requires..." / `Missing GitHub Actions secret: R2_*` | `CLOUDFLARE_ACCOUNT_ID` alone is not enough. Also add `R2_BACKUP_BUCKET` (use `lords-gym-backups`), `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` in **Settings → Secrets and variables → Actions**. |
+| Calendar export or preflight: `Invalid API key` | The stored `SUPABASE_SERVICE_ROLE_KEY` is rejected (often after a key rotation). In Supabase: **Project Settings → API Keys** (or **Settings → API**). Copy the **service_role** secret (or the project's secret key, not the anon / publishable key) and update the GitHub secret. |
 | Upload fails: 403 / Access Denied | Token must have **Object Read and Write** and be scoped to the bucket (or account). |
 | Upload fails: endpoint / connection | Confirm `CLOUDFLARE_ACCOUNT_ID` is correct; endpoint is `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`. |
 | Calendar export empty or errors | Service role key must be for the same project as `VITE_SUPABASE_URL`; check Supabase project is not paused. |
